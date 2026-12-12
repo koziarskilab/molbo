@@ -1,15 +1,15 @@
-# Enamine screens with Boltz and NESSO
+# Enamine screens with Boltz, NESSO or FlashBind
 
 ## Setup
-
-Run all commands from the MolBO repository root. Setup requires uv and GitHub SSH access to the BAP repository.
 
 ```bash
 uv venv --python 3.11
 bash external/setup_bap.sh
 ```
 
-The script checks out the pinned BAP revision in `external/binding_affinity_pipeline`, installs MolBO and BAP in `.venv`, and sets up the separate Boltz and NESSO environments.
+The script checks out the pinned BAP revision in `external/binding_affinity_pipeline`, installs MolBO and BAP in `.venv`, and creates separate environments for Boltz, NESSO, FlashBind, and FABind+. It caches the FlashBind and FABind+ checkpoints and the ESM3 and ESM2 weights. Use the same Hugging Face and PyTorch caches when running screens.
+
+If the ESM3 weights are missing from your cache, get access to [ESM3 on Hugging Face](https://huggingface.co/EvolutionaryScale/esm3-sm-open-v1) and set `HF_TOKEN` or run `hf auth login` before setup.
 
 ## Prepare Enamine
 
@@ -26,7 +26,7 @@ The script writes `features.npy` next to the CSV using Morgan count fingerprints
 
 Each target has its own directory under `data/targets/` containing two files.
 
-- `prepared.pdb` contains the prepared receptor structure.
+- `prepared.pdb` contains the prepared receptor structure. FABind+ predicts ligand poses against this structure and FlashBind crops it around each pose as needed.
 - `sequence.fasta` contains the receptor sequences, one record per chain.
 
 The example target is in `data/targets/CDK10/`. Boltz runs without pocket conditioning and retrieves missing alignments from ColabFold over the network. Alternatively, you can place corresponding alignments in the target's `msa_cache/boltz-2/` directory beforehand.
@@ -36,6 +36,7 @@ The example target is in `data/targets/CDK10/`. Boltz runs without pocket condit
 ```bash
 sbatch examples/run_enamine.sh target=cdk10 oracle=nesso
 sbatch examples/run_enamine.sh target=cdk10 oracle=boltz
+sbatch examples/run_enamine.sh target=cdk10 oracle=flashbind
 ```
 
 To inspect the resolved settings without submitting a job, use Hydra's `--cfg job --resolve` flags.
