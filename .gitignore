@@ -2,8 +2,17 @@
 notebooks/
 *-dev.*
 
-# Run artifacts (e.g. from examples)
+# Keep prepared example targets in Git and ignore local pools and caches.
 data/
+!/data/
+/data/*
+!/data/targets/
+/data/targets/**
+!/data/targets/*/
+!/data/targets/*/prepared.pdb
+!/data/targets/*/sequence.fasta
+
+# Run artifacts (e.g. from examples)
 wandb/
 *.wandb
 logs/

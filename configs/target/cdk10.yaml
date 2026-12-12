@@ -1,0 +1,2 @@
+name: CDK10
+target_dir: data/targets/${target.name}

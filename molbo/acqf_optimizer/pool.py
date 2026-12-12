@@ -1,6 +1,9 @@
+import math
+
 import torch
 
 from molbo.acqf_optimizer.base import AcqfOptimizer, Initialization, OptimizationResult
+from molbo.acquisition.base import UCBAcquisition
 from molbo.oracles.on_demand_pool import OnDemandPoolOracle, validate_pool_scores
 
 
@@ -156,6 +159,43 @@ class PoolMaximizer(PoolBase):
         )
         return OptimizationResult(
             new_X=candidates[chosen_indices], acq_val=acq_val, observed_indices=chosen_indices
+        )
+
+
+class AnalyticPoolMaximizer(PoolBase):
+    """Select pointwise top-q values while moving only candidate chunks through the model."""
+
+    @torch.no_grad()
+    def _optimize(self, acq_func, candidates: torch.Tensor, observed_indices=None):
+        unavailable = torch.zeros(len(candidates), dtype=torch.bool, device=candidates.device)
+        unavailable[observed_indices or []] = True
+        limit = min(self.q, len(candidates) - int(unavailable.sum()))
+        if limit < 1:
+            raise ValueError("No unobserved candidates remain")
+        best_values = torch.empty(0, device=candidates.device, dtype=torch.float64)
+        best_indices = torch.empty(0, device=candidates.device, dtype=torch.long)
+        for start in range(0, len(candidates), self.max_batch_size):
+            stop = min(start + self.max_batch_size, len(candidates))
+            indices = torch.arange(start, stop, device=candidates.device)
+            indices = indices[~unavailable[start:stop]]
+            if not len(indices):
+                continue
+            chunk = candidates[indices]
+            if isinstance(acq_func, UCBAcquisition):
+                # One posterior per chunk avoids repeating training data for each candidate.
+                mean, std = acq_func.surrogate(chunk)
+                values = (mean + math.sqrt(acq_func.beta) * std).flatten()
+            else:
+                values = acq_func(chunk.unsqueeze(-2)).flatten()
+            if not torch.isfinite(values).all():
+                raise ValueError("Encountered non-finite acquisition scores")
+            values = torch.cat((best_values, values.to(best_values)))
+            indices = torch.cat((best_indices, indices))
+            order = torch.argsort(values, descending=True, stable=True)[:limit]
+            best_values, best_indices = values[order], indices[order]
+        chosen = best_indices.tolist()
+        return OptimizationResult(
+            new_X=candidates[chosen], acq_val=best_values, observed_indices=chosen
         )
 
 

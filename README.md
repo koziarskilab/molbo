@@ -68,3 +68,9 @@ bo_loop.run(n_iters=20)
 ```
 
 See [`docs/guide.md`](docs/guide.md) for documentation and [`examples/`](examples/) for runnable scripts.
+
+### Enamine with Boltz, NESSO or FlashBind
+
+Run a prepared Enamine screen with the shared BO runner and Slurm launcher.
+See [the screen instructions](docs/enamine-screen.md) for setup, the CDK10
+example, adding a target, and resuming from a checkpoint.

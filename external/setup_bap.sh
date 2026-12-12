@@ -2,7 +2,7 @@
 set -e
 
 repo=git@github.com:koziarskilab/BindingAffinityPipeline.git
-commit=ca3e543e319ee23f98580f6916401ff7db39c7cf
+commit=25d0cccf8033e510629362ee3c409e0dabb31ec7
 bap=external/binding_affinity_pipeline
 
 if [ ! -e "$bap" ]; then
@@ -19,3 +19,9 @@ deactivate
 
 bash "$bap/external/setup_boltz.sh"
 bash "$bap/external/setup_nesso.sh"
+bash "$bap/external/setup_flashbind_flashbind.sh"
+bash "$bap/external/setup_flashbind_fabind.sh"
+
+# Cache the weights used by FlashBind and FABind+ before the first screen.
+"$bap/external/envs/flashbind/.venv/bin/hf" download EvolutionaryScale/esm3-sm-open-v1
+"$bap/external/envs/fabind/.venv/bin/python" -c 'import esm; esm.pretrained.esm2_t33_650M_UR50D()'

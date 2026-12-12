@@ -185,6 +185,7 @@ class History:
         """Save history and RNG state to disk."""
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(path.suffix + ".tmp")
         torch.save(
             {
                 "X_init": self.X_init,
@@ -206,8 +207,9 @@ class History:
                     torch.cuda.get_rng_state() if torch.cuda.is_available() else None
                 ),
             },
-            path,
+            temporary,
         )
+        temporary.replace(path)
 
     @classmethod
     def load(cls, path: Path, **kwargs) -> Optional[History]:

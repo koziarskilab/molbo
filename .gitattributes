@@ -1,0 +1,2 @@
+# Preserve fixed-width PDB records, including blank charge columns.
+data/targets/*/prepared.pdb -text whitespace=-blank-at-eol

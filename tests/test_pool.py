@@ -2,8 +2,13 @@ import pytest
 import torch
 from botorch.optim import optimize_acqf_discrete as botorch_optimize_acqf_discrete
 
-from molbo.acqf_optimizer.pool import PoolMaximizer, PoolSampler, _optimize_acqf_discrete
-from molbo.acquisition.base import LogEIAcquisition
+from molbo.acqf_optimizer.pool import (
+    AnalyticPoolMaximizer,
+    PoolMaximizer,
+    PoolSampler,
+    _optimize_acqf_discrete,
+)
+from molbo.acquisition.base import LogEIAcquisition, UCBAcquisition
 from molbo.acquisition.monte_carlo import qLogEIAcquisition
 from molbo.bo import BOLoop, History
 from molbo.oracles.lookup import LookupOracle
@@ -74,6 +79,23 @@ def _build_loop(candidates, oracle, optimizer, checkpoint_path=None, evaluation_
 
 
 # ── _optimize_acqf_discrete ───────────────────────────────────────────────────
+
+
+def test_chunked_ucb_matches_dense_ranking(candidates, oracle):
+    model = TanimotoGPSurrogate()
+    model.initialize(candidates[:N_INIT], oracle.y_data[:N_INIT])
+    model.fit()
+    acquisition = UCBAcquisition()
+    acquisition.update(model)
+    candidates = candidates.repeat(2, 1)  # Ties across chunks keep the earlier row.
+    scores = acquisition(candidates.unsqueeze(-2)).flatten()
+    scores[:N_INIT] = -torch.inf
+    expected = torch.argsort(scores, descending=True, stable=True)[:10]
+    result = AnalyticPoolMaximizer(q=10, max_batch_size=4).optimize(
+        acquisition, candidates, observed_indices=list(range(N_INIT))
+    )
+    assert result.observed_indices == expected.tolist()
+    torch.testing.assert_close(result.acq_val, scores[expected])
 
 
 class TestOptimizeAcqfDiscrete:
