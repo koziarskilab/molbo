@@ -31,3 +31,6 @@ env/
 .vscode/
 .idea/
 *.swp
+
+# External source checkouts
+/external/binding_affinity_pipeline/

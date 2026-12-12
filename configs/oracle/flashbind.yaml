@@ -4,7 +4,7 @@ oracle:
   target_name: ???
   results_cache_dir: runs/cache/flashbind
   results_cache_override: failed
-  ligand_efficiency: false
+  sile_power: null
   n_parallel_jobs: 0
   gpus_list: auto
   batch_size: 4
