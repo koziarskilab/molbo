@@ -1,3 +1,4 @@
+import gc
 import random
 from itertools import count
 from typing import Optional
@@ -107,6 +108,7 @@ class BOLoop:
             # Update surrogate model and acquisition function.
             self.surrogate.fit()
             self.acq_func.update(self.surrogate)
+            gc.collect()
             surrogate_loss = self.surrogate.loss().item()
 
             # Pool-based

@@ -1,0 +1,61 @@
+defaults:
+  - oracle: boltz
+  - target: cdk10
+  - _self_
+
+setting: pool
+data:
+  dir: data/enamine/morgan-r2-count-2048
+  path: ${data.dir}/compounds.csv
+  features: ${data.dir}/features.npy
+  smiles_column: smiles
+  id_column: compound_id
+
+oracle:
+  target_name: ${target.name}
+  target_dir: ${target.target_dir}
+  results_cache_dir: ${output}/scores
+  results_cache_override: none
+  n_parallel_jobs: 1
+  gpus_list: [0]
+  batch_size: 4
+  aggregation_methods: mean
+
+surrogate:
+  _target_: molbo.surrogates.gp.TanimotoGPSurrogate
+acquisition:
+  _target_: molbo.acquisition.base.UCBAcquisition
+  beta: ${bo.beta}
+optimizer:
+  _target_: molbo.acqf_optimizer.pool.AnalyticPoolMaximizer
+  q: ${bo.q}
+  max_batch_size: ${bo.acquisition_batch_size}
+
+bo:
+  seed: 42
+  n_init: 32
+  q: 32
+  evaluation_budget: 10000
+  acquisition_batch_size: 256
+  beta: 1.0
+  n_iters: null
+  device: cuda:0
+  checkpoint_freq: 1
+
+metrics:
+  - _target_: molbo.bo.metrics.BestObserved
+  - _target_: molbo.bo.metrics.TopKMean
+    k: 10
+  - _target_: molbo.bo.metrics.TopKMeanAUC
+    k: 10
+reporting:
+  batch_size: ${bo.acquisition_batch_size}
+
+output: runs/enamine/${oracle_name}${sile_suffix:${oracle.sile_power}}/seed${bo.seed}
+resume: true
+
+hydra:
+  run:
+    dir: ${output}
+  job:
+    chdir: false

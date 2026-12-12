@@ -18,6 +18,9 @@ from molbo.surrogates.gneprop import GNEPropSurrogate
 from scripts.bo_outputs import RUN_OUTPUTS, convert_json, export_run, write_csv
 
 OmegaConf.register_new_resolver("pool_label", lambda path: Path(path).stem, replace=True)
+OmegaConf.register_new_resolver(
+    "sile_suffix", lambda power: "" if power is None else f"_sile{power}", replace=True
+)
 
 
 def _read_table(path):
@@ -37,8 +40,9 @@ def load_inputs(cfg):
     tables = {path: _read_table(path)}
     rows = tables[path]
 
-    smiles = [row[cfg.data.smiles_column] for row in rows]
-    ids = [row[cfg.data.id_column] if cfg.data.id_column else i for i, row in enumerate(rows)]
+    smiles_column, id_column = cfg.data.smiles_column, cfg.data.id_column
+    smiles = [row[smiles_column] for row in rows]
+    ids = [row[id_column] for row in rows] if id_column else range(len(rows))
 
     candidates = [
         {**row, "candidate_id": identity, "smiles": smi}
@@ -67,6 +71,16 @@ def setup_pool(cfg, candidates, values):
 
     if isinstance(surrogate, GNEPropSurrogate):
         features = surrogate.prepare_candidates(smiles)
+    elif cfg.data.get("features"):
+        # Pass row IDs through BO and read only the fingerprint rows the GP needs.
+        fingerprints = np.load(to_absolute_path(cfg.data.features), mmap_mode="r")
+
+        def featurize(indices):
+            rows = indices.squeeze(-1).long().cpu().numpy()
+            return torch.as_tensor(fingerprints[rows], dtype=torch.float64, device=indices.device)
+
+        surrogate.featurizer = featurize
+        features = torch.arange(len(smiles), dtype=torch.float64).unsqueeze(-1)
     else:
         features = _instantiate(cfg.featurizer, ("path", "checkpoint"))(smiles)
 
@@ -129,10 +143,12 @@ def report_initial(history):
 def run_bo(cfg, output_dir, history=None):
     """Configure components, run BO, and export the recorded results."""
     output = Path(output_dir)
-    if any((output / name).exists() for name in RUN_OUTPUTS):
+    checkpoint = output / "history.pt"
+    if cfg.get("resume") and history is None and checkpoint.exists():
+        history = History.load(checkpoint)
+    elif any((output / name).exists() for name in RUN_OUTPUTS):
         raise FileExistsError("Run outputs already exist; choose a fresh output directory")
     output.mkdir(parents=True, exist_ok=True)
-    OmegaConf.save(cfg, output / "config.yaml", resolve=True)
 
     fresh = history is None
     if fresh:
@@ -143,17 +159,18 @@ def run_bo(cfg, output_dir, history=None):
     candidates = None
     if cfg.setting == "pool":
         candidates, values = load_inputs(cfg)
-        write_csv(output / "candidates.csv", candidates)
-        (output / "metric_inputs.json").write_text(
-            json.dumps(convert_json(values), allow_nan=False) + "\n"
-        )
+        if not cfg.data.get("features"):
+            write_csv(output / "candidates.csv", candidates)
+        if values or not cfg.data.get("features"):
+            (output / "metric_inputs.json").write_text(
+                json.dumps(convert_json(values), allow_nan=False) + "\n"
+            )
 
     logger = instantiate(cfg.logger) if cfg.get("logger") else None
     try:
         surrogate, acquisition, optimizer, oracle, metrics = (
             setup_pool(cfg, candidates, values) if cfg.setting == "pool" else setup_continuous(cfg)
         )
-        checkpoint = output / "history.pt"
         if fresh:
             initial = (
                 optimizer.sample_init_on_demand(
@@ -181,6 +198,7 @@ def run_bo(cfg, output_dir, history=None):
         else:
             history.metrics, history.logger = metrics, logger
             history.checkpoint_path, history.checkpoint_freq = checkpoint, cfg.bo.checkpoint_freq
+        OmegaConf.save(cfg, output / "config.yaml", resolve=True)
         points = oracle.candidates if cfg.setting == "pool" else None
         loop = BOLoop(
             history=history,

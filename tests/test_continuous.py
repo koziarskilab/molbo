@@ -1,4 +1,4 @@
-"""End-to-end smoke test for the continuous BO setting."""
+"""End-to-end test for continuous BO."""
 
 import torch
 
