@@ -79,7 +79,7 @@ def setup_pool(cfg, candidates, values):
             top_k=[],
         )
     else:
-        scorer = _instantiate(cfg.oracle, ("results_cache_dir",))
+        scorer = _instantiate(cfg.oracle, ("results_cache_dir", "target_dir", "decoy_target_dir"))
         pool = OnDemandPoolOracle(features, smiles, scorer)
 
     metrics = []

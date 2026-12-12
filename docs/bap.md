@@ -9,10 +9,12 @@ BAP pipeline through `**pipeline_options`.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `target_name` | Required | Key in BAP's `TARGET_REGISTRY`; one target per adapter. |
+| `target_name` | Required | Key in BAP's `TARGET_REGISTRY` or basename of a prepared `target_dir`. |
+| `decoy_target_name` | `None` | Enable selectivity with a distinct registered target or a prepared `decoy_target_dir` whose basename matches. |
+| `decoy_weight` | `1.0` | Finite, nonnegative weight on the decoy score. |
 | `results_cache_dir` | `.cache/<model>_results_cache` | Prediction-results cache, where `<model>` is `boltz`, `flashbind`, or `nesso`. |
 | `results_cache_override` | `"failed"` | Retry cached failures. `"none"` retains cached results; `"all"` recomputes them. Cache misses are evaluated in every mode. |
-| `ligand_efficiency` | `False` | Divide the larger-is-better objective by the input molecule's heavy-atom count, without a score shift. |
+| `sile_power` | `None` | Apply SILE normalization with a nonnegative exponent on the input molecule's heavy-atom count. |
 
 The base `BAPOracle` also requires `pipeline_name` and an explicit
 `results_cache_dir`. The named model adapters select their own pipeline.
@@ -25,9 +27,15 @@ The base `BAPOracle` also requires `pipeline_name` and an explicit
 | `NessoOracle` | `nesso` | BAP's aggregated `affinity_pred_value`, already negated by its pipeline. |
 | `FlashBindOracle` | `flashbind` | Negative aggregated `flashbind_pred_value`; the adapter applies this negation. |
 
-With LE enabled, the returned objective is `objective / heavy_atom_count`.
-Invalid SMILES or zero heavy atoms yield NaN. The transform happens after BAP
-returns its results, so the same raw prediction cache can serve raw and LE runs.
+Set `decoy_target_name` to maximize `target_score - decoy_weight * decoy_score`.
+The same model and settings score each molecule against each protein separately.
+Both scores must be finite, and the pair consumes one molecule attempt in BO.
+For a registered decoy, pass `+oracle.decoy_target_name=DECOY` to Hydra. Add
+`+oracle.decoy_weight=0.5` to override the default weight.
+
+With SILE enabled, the returned reward is divided by `heavy_atom_count**sile_power`.
+Invalid SMILES or zero heavy atoms yield NaN. SILE and selectivity both use the
+cached BAP predictions.
 
 Missing or non-finite objectives return NaN. In pool-based `BOLoop`, failed scores
 consume evaluation budget and their indices remain observed, but they do not
@@ -69,11 +77,8 @@ not translated by the current adapters.
 | `boltz_env` | BAP's `external/envs/boltz/.venv` | Independent Boltz environment directory. Omit the argument to use the default. |
 | `cache_dir` | `"external/boltz_cache"` | Model assets; separate from `results_cache_dir`. |
 
-Boltz resolves a supplied relative environment path from the working directory;
-its relative model-cache path also uses that directory. Prefer absolute paths
-for custom environments and caches. In particular, the older lab wrapper used
-pocket conditioning and mean aggregation by default; set
-`condition_on_residues=True, aggregation_methods="mean"` to request those settings.
+The pinned BAP registry resolves relative Boltz environment and model-cache
+paths from the BAP repository root. Use absolute paths for external installations.
 
 ## FlashBind additional parameters
 
@@ -100,15 +105,14 @@ pocket conditioning and mean aggregation by default; set
 | `include_auxiliary_scores` | `False` | Include auxiliary BAP score columns; the adapter still returns one objective. |
 
 The FlashBind registry resolves relative repository, environment, cache, pose,
-and work paths against the BAP repository root. Its multi-target settings
-(`targets_aggregation_methods`, `run_targets_in_parallel`) do not affect these
-single-target adapters.
+and work paths against the BAP repository root. Selectivity uses independently
+scored protein targets, with one BAP pipeline invocation per protein.
 
-## Nesso additional parameters
+## NESSO additional parameters
 
 | Option | BAP default | Meaning |
 | --- | --- | --- |
-| `nesso_env` |`"external/nesso/.venv"`  | Nesso environment directory. |
+| `nesso_env` | BAP's `external/envs/nesso/.venv` | Independent NESSO environment directory. |
 | `cache_dir` | `"external/nesso_cache"` | Model and CCD assets; `None` honors `NESSO_CACHE`. |
 | `work_dir` | `None` | Reusable target embeddings and working files; defaults to the resolved model cache. |
 | `checkpoint` | `None` | Optional local model directory. |
